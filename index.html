@@ -4,69 +4,350 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>My WiFi Manager — ZTE H188A</title>
-  <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#0b1120" />
-  <link rel="stylesheet" href="style.css" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #162033;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --blue: #2563eb;
+      --green: #16a34a;
+      --orange: #ea580c;
+      --red: #dc2626;
+      --purple: #7c3aed;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .container { max-width: 1120px; margin: auto; }
+    .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .title { font-size: 20px; font-weight: 700; }
+    .status-line { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); display: inline-block; }
+    .dot.ok { background: #22c55e; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    button { border: 0; border-radius: 8px; padding: 9px 14px; color: #fff; cursor: pointer; font-weight: 600; font-size: 13px; }
+    .btn-refresh { background: #475569; }
+    .btn-settings { background: var(--purple); }
+    .btn-block { background: var(--red); padding: 6px 10px; }
+    .btn-unblock { background: var(--green); padding: 6px 10px; }
+    .btn-sched { background: var(--blue); padding: 6px 10px; }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+    .stat { border-radius: 12px; padding: 16px; text-align: center; font-weight: 700; }
+    .stat .num { font-size: 28px; margin-top: 6px; }
+    .s-total { background: var(--blue); }
+    .s-online { background: var(--green); }
+    .s-offline { background: var(--orange); }
+    .s-blocked { background: var(--red); }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+    input, select { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px; font-size: 14px; }
+    input { flex: 1; min-width: 220px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 16px; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 760px; }
+    th, td { padding: 11px 10px; border-bottom: 1px solid var(--border); text-align: right; font-size: 13px; }
+    th { color: var(--muted); }
+    .badge { padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .b-on { background: rgba(22, 163, 74, .2); color: #4ade80; }
+    .b-off { background: rgba(220, 38, 38, .2); color: #f87171; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    .pass-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-top: 8px; font-size: 13px; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+    .modal-backdrop.open { display: flex; }
+    .modal { width: 100%; max-width: 440px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .modal h3 { margin: 0 0 12px; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .field input { width: 100%; min-width: 0; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    @media (max-width: 720px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+  </style>
 </head>
 <body>
-  <div class="app-shell">
-    <header class="topbar">
-      <div class="brand">
-        <div class="logo-dot"></div>
-        <div>
-          <h1>My WiFi Manager</h1>
-          <span class="subtitle" id="connection-status">جاري التحقق من الاتصال...</span>
+  <div class="container">
+    <div class="topbar">
+      <div>
+        <div class="title">My WiFi Manager — ZTE H188A</div>
+        <div class="status-line">
+          <span class="dot" id="statusDot"></span>
+          <span id="statusText">غير مرتبط بالوكيل — افتح إعدادات الوكيل</span>
         </div>
       </div>
-      <div class="top-actions">
-        <button id="refresh-btn" class="btn btn-secondary">تحديث</button>
-        <button id="settings-btn" class="btn btn-primary">إعدادات الوكيل</button>
+      <div class="actions">
+        <button class="btn-refresh" onclick="loadDevices()">تحديث</button>
+        <button class="btn-settings" onclick="openSettings()">إعدادات الوكيل</button>
       </div>
-    </header>
-    <section class="stats-grid">
-      <div class="stat-card gradient-blue"><span>إجمالي الأجهزة</span><strong id="stat-total">0</strong></div>
-      <div class="stat-card gradient-green"><span>متصل الآن</span><strong id="stat-online">0</strong></div>
-      <div class="stat-card gradient-orange"><span>غير متصل</span><strong id="stat-offline">0</strong></div>
-      <div class="stat-card gradient-red"><span>محظور (Black List)</span><strong id="stat-blocked">0</strong></div>
-    </section>
-    <section class="toolbar">
-      <input type="text" id="search-input" placeholder="ابحث بالاسم أو IP أو MAC..." />
-      <select id="ssid-select">
+    </div>
+
+    <div class="stats">
+      <div class="stat s-total"><div>إجمالي الأجهزة</div><div class="num" id="stTotal">0</div></div>
+      <div class="stat s-online"><div>متصل الآن</div><div class="num" id="stOnline">0</div></div>
+      <div class="stat s-offline"><div>غير متصل</div><div class="num" id="stOffline">0</div></div>
+      <div class="stat s-blocked"><div>محظور (Black List)</div><div class="num" id="stBlocked">0</div></div>
+    </div>
+
+    <div class="toolbar">
+      <input id="searchInput" placeholder="ابحث بالاسم أو IP أو MAC..." oninput="renderTable()" />
+      <select id="ssidSelect" onchange="loadDevices()">
         <option value="SSID1">SSID1 (BEBO - 2.4GHz)</option>
-        <option value="SSID2">SSID2 (Te - 2.4GHz)</option>
-        <option value="SSID5">SSID5 (5GHz)</option>
-        <option value="SSID6">SSID6 (5GHz)</option>
+        <option value="SSID2">SSID2</option>
+        <option value="SSID5">SSID5</option>
+        <option value="SSID6">SSID6</option>
       </select>
-      <select id="filter-select">
+      <select id="filterSelect" onchange="renderTable()">
         <option value="all">كل الأجهزة</option>
-        <option value="online">المتصلة</option>
-        <option value="offline">غير المتصلة</option>
-        <option value="blocked">المحظورة</option>
+        <option value="online">متصل الآن</option>
+        <option value="blocked">محظور</option>
       </select>
-    </section>
-    <main class="table-wrap">
+    </div>
+
+    <div class="card">
       <table>
-        <thead><tr><th>الجهاز</th><th>IPv4</th><th>MAC</th><th>الحالة</th><th>التحكم</th></tr></thead>
-        <tbody id="devices-body">
-          <tr><td colspan="5" class="empty-row">بانتظار الاتصال بوكيل ZTE H188A المحلي...</td></tr>
+        <thead>
+          <tr>
+            <th>الجهاز</th>
+            <th>IPv4</th>
+            <th>MAC</th>
+            <th>الوقت المحدد</th>
+            <th>الحالة</th>
+            <th>التحكم</th>
+          </tr>
+        </thead>
+        <tbody id="devicesBody">
+          <tr><td colspan="6" style="text-align:center;color:var(--muted)">لا توجد أجهزة مطابقة.</td></tr>
         </tbody>
       </table>
-    </main>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 10px">مولد باسوردات مؤقتة</h3>
+      <div class="grid-2">
+        <div class="field">
+          <label>اسم/وصف مؤقت (اختياري)</label>
+          <input id="passLabel" placeholder="مثال: ضيف" />
+        </div>
+        <div class="field">
+          <label>المدة بالساعات</label>
+          <input id="passHours" type="number" min="0.5" step="0.5" value="2" />
+        </div>
+        <div class="field" style="display:flex;align-items:flex-end">
+          <button class="btn-sched" style="width:100%;padding:10px" onclick="createTempPass()">توليد باسورد مؤقت</button>
+        </div>
+      </div>
+      <div id="passList"></div>
+    </div>
   </div>
-  <div id="settings-modal" class="modal hidden">
-    <div class="modal-card">
-      <h2>ربط وكيل الراوتر (Node.js Agent)</h2>
-      <p class="modal-note">أدخل رابط الوكيل المحلي (مثلاً <code>http://192.168.1.10:3000</code>) ومفتاح الحماية.</p>
-      <label for="api-url-input">رابط الوكيل</label>
-      <input type="url" id="api-url-input" placeholder="http://192.168.1.10:3000" />
-      <label for="api-key-input">API Key</label>
-      <input type="password" id="api-key-input" placeholder="مفتاح الربط" />
+
+  <!-- مودال إعدادات الوكيل -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal">
+      <h3>ربط وكيل الراوتر (Node.js Agent)</h3>
+      <div class="field"><label>رابط الوكيل</label><input id="agentUrl" placeholder="http://192.168.1.5:3000" /></div>
+      <div class="field"><label>API Key</label><input id="apiKey" placeholder="123456" /></div>
       <div class="modal-actions">
-        <button id="save-settings-btn" class="btn btn-primary">حفظ</button>
-        <button id="close-settings-btn" class="btn btn-secondary">إغلاق</button>
+        <button class="btn-refresh" onclick="closeModal('settingsModal')">إغلاق</button>
+        <button class="btn-settings" onclick="saveSettings()">حفظ</button>
       </div>
     </div>
   </div>
-  <script src="app.js"></script>
+
+  <!-- مودال تحديد وقت للجهاز -->
+  <div class="modal-backdrop" id="scheduleModal">
+    <div class="modal">
+      <h3>تحديد وقت الاتصال — <span id="schedDeviceName"></span></h3>
+      <div class="field"><label>من الساعة</label><input id="schedStart" type="time" value="09:00" /></div>
+      <div class="field"><label>إلى الساعة</label><input id="schedEnd" type="time" value="22:00" /></div>
+      <div class="modal-actions">
+        <button class="btn-refresh" onclick="closeModal('scheduleModal')">إلغاء</button>
+        <button class="btn-block" onclick="clearSchedule()">إلغاء الوقت</button>
+        <button class="btn-unblock" onclick="saveSchedule()">حفظ الوقت</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_CFG = "wifi_agent_cfg_v1";
+    const STORAGE_SCHED = "wifi_device_schedules_v1";
+    const STORAGE_PASS = "wifi_temp_passes_v1";
+
+    let cfg = JSON.parse(localStorage.getItem(STORAGE_CFG) || '{"url":"http://192.168.1.5:3000","key":"123456"}');
+    let schedules = JSON.parse(localStorage.getItem(STORAGE_SCHED) || "{}");
+    let tempPasses = JSON.parse(localStorage.getItem(STORAGE_PASS) || "[]");
+    let devices = [];
+    let activeDevice = null;
+
+    function openSettings() {
+      agentUrl.value = cfg.url || "";
+      apiKey.value = cfg.key || "";
+      settingsModal.classList.add("open");
+    }
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+    function saveSettings() {
+      cfg = { url: agentUrl.value.trim().replace(/\/+$/, ""), key: apiKey.value.trim() };
+      localStorage.setItem(STORAGE_CFG, JSON.stringify(cfg));
+      closeModal("settingsModal");
+      loadDevices();
+    }
+
+    function openSchedule(mac, name) {
+      activeDevice = { mac, name };
+      const cur = schedules[mac] || { start: "09:00", end: "22:00" };
+      schedDeviceName.textContent = name;
+      schedStart.value = cur.start;
+      schedEnd.value = cur.end;
+      scheduleModal.classList.add("open");
+    }
+
+    function saveSchedule() {
+      if (!activeDevice) return;
+      schedules[activeDevice.mac] = { start: schedStart.value, end: schedEnd.value, enabled: true };
+      localStorage.setItem(STORAGE_SCHED, JSON.stringify(schedules));
+      closeModal("scheduleModal");
+      enforceSchedules();
+      renderTable();
+    }
+
+    function clearSchedule() {
+      if (!activeDevice) return;
+      delete schedules[activeDevice.mac];
+      localStorage.setItem(STORAGE_SCHED, JSON.stringify(schedules));
+      closeModal("scheduleModal");
+      renderTable();
+    }
+
+    function toMin(t) { const [h, m] = String(t || "0:0").split(":").map(Number); return h * 60 + m; }
+    function isAllowedNow(s) {
+      const now = new Date();
+      const n = now.getHours() * 60 + now.getMinutes();
+      const a = toMin(s.start), b = toMin(s.end);
+      return a <= b ? (n >= a && n <= b) : (n >= a || n <= b);
+    }
+
+    async function enforceSchedules() {
+      for (const d of devices) {
+        const s = schedules[d.mac];
+        if (!s || !s.enabled) continue;
+        const allowed = isAllowedNow(s);
+        if (!allowed && !d.blocked) await toggleBlock(d, true, true);
+        if (allowed && d.blocked) await toggleBlock(d, false, true);
+      }
+    }
+
+    async function loadDevices() {
+      const ssid = ssidSelect.value;
+      try {
+        const res = await fetch(`${cfg.url}/api/devices?ssid=${encodeURIComponent(ssid)}`, {
+          headers: cfg.key ? { "x-api-key": cfg.key } : {}
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || "فشل الاتصال");
+        devices = data.devices || [];
+        statusDot.classList.add("ok");
+        statusText.textContent = `متصل بالوكيل — ${data.router || "ZTE H188A"} (${ssid})`;
+        await enforceSchedules();
+        renderTable();
+      } catch (e) {
+        statusDot.classList.remove("ok");
+        statusText.textContent = `تعذر الوصول للوكيل المحلي (${e.message})`;
+      }
+    }
+
+    async function toggleBlock(d, forceBlock, silent = false) {
+      const shouldBlock = typeof forceBlock === "boolean" ? forceBlock : !d.blocked;
+      const action = shouldBlock ? "block" : "unblock";
+      await fetch(`${cfg.url}/api/devices/${encodeURIComponent(d.mac)}/${action}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(cfg.key ? { "x-api-key": cfg.key } : {}) },
+        body: JSON.stringify({ ssid: ssidSelect.value, name: d.name })
+      });
+      d.blocked = shouldBlock;
+      if (!silent) renderTable();
+    }
+
+    function renderTable() {
+      const q = searchInput.value.trim().toLowerCase();
+      const f = filterSelect.value;
+      const rows = devices.filter(d => {
+        const matchQ = !q || [d.name, d.ip, d.mac].some(v => String(v || "").toLowerCase().includes(q));
+        const matchF = f === "all" || (f === "blocked" && d.blocked) || (f === "online" && !d.blocked && d.status === "online");
+        return matchQ && matchF;
+      });
+
+      stTotal.textContent = devices.length;
+      stOnline.textContent = devices.filter(d => !d.blocked && d.status === "online").length;
+      stOffline.textContent = devices.filter(d => d.status !== "online").length;
+      stBlocked.textContent = devices.filter(d => d.blocked).length;
+
+      if (!rows.length) {
+        devicesBody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted)">لا توجد أجهزة مطابقة.</td></tr>`;
+        return;
+      }
+
+      devicesBody.innerHTML = rows.map(d => {
+        const sc = schedules[d.mac];
+        const scText = sc && sc.enabled ? `${sc.start} - ${sc.end}` : "بدون وقت";
+        return `
+          <tr>
+            <td>${d.name}</td>
+            <td>${d.ip}</td>
+            <td>${d.mac}</td>
+            <td>${scText}</td>
+            <td><span class="badge ${d.blocked ? "b-off" : "b-on"}">${d.blocked ? "محظور" : "متصل"}</span></td>
+            <td style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn-sched" onclick="openSchedule('${d.mac}', '${d.name}')">تحديد وقت</button>
+              <button class="${d.blocked ? "btn-unblock" : "btn-block"}" onclick='toggleBlock(${JSON.stringify(d)})'>${d.blocked ? "فك الحظر" : "حظر"}</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function createTempPass() {
+      const hours = Math.max(0.5, Number(passHours.value || 1));
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789@#";
+      let pass = "";
+      for (let i = 0; i < 10; i++) pass += chars[Math.floor(Math.random() * chars.length)];
+      tempPasses.unshift({
+        id: Date.now(),
+        label: passLabel.value.trim() || "مؤقت",
+        pass,
+        expiresAt: Date.now() + hours * 3600 * 1000
+      });
+      localStorage.setItem(STORAGE_PASS, JSON.stringify(tempPasses));
+      passLabel.value = "";
+      renderPasses();
+    }
+
+    function removePass(id) {
+      tempPasses = tempPasses.filter(p => p.id !== id);
+      localStorage.setItem(STORAGE_PASS, JSON.stringify(tempPasses));
+      renderPasses();
+    }
+
+    function renderPasses() {
+      const now = Date.now();
+      if (!tempPasses.length) {
+        passList.innerHTML = `<div style="color:var(--muted);font-size:13px;margin-top:8px">لا توجد باسوردات مؤقتة بعد.</div>`;
+        return;
+      }
+      passList.innerHTML = tempPasses.map(p => {
+        const expired = now >= p.expiresAt;
+        const expStr = new Date(p.expiresAt).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" });
+        return `
+          <div class="pass-item">
+            <div>
+              <strong>${p.label}</strong> — <code>${p.pass}</code>
+              <span class="badge ${expired ? "b-off" : "b-on"}" style="margin-right:6px">${expired ? "منتهي" : "ينتهي " + expStr}</span>
+            </div>
+            <button class="btn-block" onclick="removePass(${p.id})">حذف</button>
+          </div>
+        `;
+      }).join("");
+    }
+
+    renderPasses();
+    loadDevices();
+    setInterval(() => { enforceSchedules(); renderTable(); renderPasses(); }, 30000);
+  </script>
 </body>
 </html>
